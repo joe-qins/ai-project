@@ -5,8 +5,6 @@ backend/services/storage.py - 文件存储服务
 import json
 import uuid
 import time
-import shutil
-import asyncio
 from pathlib import Path
 from typing import Optional
 
@@ -24,13 +22,13 @@ def _tasks_dir() -> Path:
 
 
 def _task_file(task_id: str) -> Path:
-    return _tasks_dir() / f"{task_id}.json"
+    return _tasks_dir() / "{}.json".format(task_id)
 
 
 # ── 文件保存 ──────────────────────────────────────────────────
 
 
-async def save_upload_file(file_content: bytes, original_filename: str) -> tuple[str, Path]:
+async def save_upload_file(file_content: bytes, original_filename: str):
     """
     保存上传的文件到本地，返回 (task_id, 文件绝对路径)
     文件命名规则: {task_id}_{original_filename}，避免重名冲突
@@ -38,10 +36,10 @@ async def save_upload_file(file_content: bytes, original_filename: str) -> tuple
     task_id = str(uuid.uuid4())
     # 保留原始扩展名，前缀加 task_id
     suffix = Path(original_filename).suffix.lower()
-    save_name = f"{task_id}{suffix}"
+    save_name = "{}{}".format(task_id, suffix)
     save_path = settings.upload_path / save_name
 
-    async with aiofiles.open(save_path, "wb") as f:
+    async with aiofiles.open(str(save_path), "wb") as f:
         await f.write(file_content)
 
     return task_id, save_path
@@ -66,7 +64,7 @@ async def get_task(task_id: str) -> Optional[Task]:
     path = _task_file(task_id)
     if not path.exists():
         return None
-    async with aiofiles.open(path, "r", encoding="utf-8") as f:
+    async with aiofiles.open(str(path), "r", encoding="utf-8") as f:
         data = json.loads(await f.read())
     return Task(**data)
 
@@ -94,5 +92,6 @@ async def update_task_status(
 async def _save_task(task: Task) -> None:
     """将任务序列化为 JSON 并写入文件"""
     path = _task_file(task.task_id)
-    async with aiofiles.open(path, "w", encoding="utf-8") as f:
-        await f.write(task.model_dump_json(indent=2))
+    # pydantic v1 使用 .json() 方法
+    async with aiofiles.open(str(path), "w", encoding="utf-8") as f:
+        await f.write(task.json(indent=2, ensure_ascii=False))

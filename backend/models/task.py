@@ -1,5 +1,6 @@
 """
 backend/models/task.py - 任务数据模型
+兼容 Python 3.7 + pydantic v1
 """
 from enum import Enum
 from typing import Optional, Any
@@ -22,6 +23,9 @@ class TaskResult(BaseModel):
     homework: Optional[str] = None      # 提取的作业内容
     wechat_sent: bool = False           # 是否已推送企业微信
 
+    class Config:
+        use_enum_values = True
+
 
 class Task(BaseModel):
     """任务模型"""
@@ -34,16 +38,5 @@ class Task(BaseModel):
     error: Optional[str] = None                       # 错误信息（失败时填充）
     result: Optional[TaskResult] = None               # 处理结果
 
-
-class UploadResponse(BaseModel):
-    """上传接口响应"""
-    code: int = 0
-    data: dict
-    msg: str = "ok"
-
-
-class TaskResponse(BaseModel):
-    """任务查询响应"""
-    code: int = 0
-    data: Optional[Any] = None
-    msg: str = "ok"
+    class Config:
+        use_enum_values = True

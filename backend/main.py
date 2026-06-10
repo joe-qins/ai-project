@@ -1,5 +1,5 @@
 """
-backend/main.py - FastAPI 应用入口
+backend/main.py - FastAPI 应用入口（Python 3.7 兼容版）
 """
 import sys
 from pathlib import Path
@@ -9,13 +9,12 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
 
 from config import settings
 from api.health import router as health_router
 from api.upload import router as upload_router
 from api.tasks import router as tasks_router
+from api.vision import router as vision_router
 
 # ── 创建 FastAPI 实例 ─────────────────────────────────────────
 app = FastAPI(
@@ -39,16 +38,7 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(upload_router)
 app.include_router(tasks_router)
-
-# ── 前端静态文件（可选）──────────────────────────────────────
-frontend_dir = Path(__file__).parent.parent / "frontend"
-if frontend_dir.exists():
-    app.mount("/static", StaticFiles(directory=str(frontend_dir)), name="static")
-
-    @app.get("/", include_in_schema=False)
-    async def serve_index():
-        """返回前端页面"""
-        return FileResponse(str(frontend_dir / "index.html"))
+app.include_router(vision_router)
 
 
 # ── 启动事件 ─────────────────────────────────────────────────
@@ -56,11 +46,11 @@ if frontend_dir.exists():
 async def on_startup():
     """应用启动时检查配置"""
     print("[OK] 课堂AI助手启动")
-    print(f"   上传目录: {settings.upload_path}")
-    print(f"   Redis:    {settings.redis_url}")
-    print(f"   模型:     {settings.openai_model}")
-    print(f"   Whisper:  {settings.whisper_model}")
-    print(f"   企微推送: {'开启' if settings.wechat_push_enabled else '关闭'}")
+    print("   上传目录: {}".format(settings.upload_path))
+    print("   Redis:    {}".format(settings.redis_url))
+    print("   模型:     {}".format(settings.openai_model))
+    print("   Whisper:  {}".format(settings.whisper_model))
+    print("   企微推送: {}".format("开启" if settings.wechat_push_enabled else "关闭"))
 
 
 # ── 直接运行 ─────────────────────────────────────────────────

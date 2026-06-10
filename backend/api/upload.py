@@ -11,6 +11,13 @@ from services import storage as storage_svc
 
 router = APIRouter()
 
+# Celery 可选导入
+try:
+    from tasks.process import process_classroom_video
+    HAS_CELERY = True
+except (ImportError, Exception):
+    HAS_CELERY = False
+
 
 @router.post("/api/upload", tags=["核心功能"])
 async def upload_file(file: UploadFile = File(...)):
@@ -32,7 +39,9 @@ async def upload_file(file: UploadFile = File(...)):
             detail={
                 "code": 400,
                 "data": None,
-                "msg": f"不支持的文件格式 '{suffix}'，允许: {', '.join(settings.allowed_ext_list)}",
+                "msg": "不支持的文件格式 '{}'，允许: {}".format(
+                    suffix, ", ".join(settings.allowed_ext_list)
+                ),
             },
         )
 
@@ -44,7 +53,7 @@ async def upload_file(file: UploadFile = File(...)):
             detail={
                 "code": 413,
                 "data": None,
-                "msg": f"文件过大，最大允许 {settings.max_file_size_mb} MB",
+                "msg": "文件过大，最大允许 {} MB".format(settings.max_file_size_mb),
             },
         )
 
@@ -55,13 +64,13 @@ async def upload_file(file: UploadFile = File(...)):
     task = await storage_svc.create_task(task_id, file.filename or "upload", file_path)
 
     # ── 提交 Celery 异步任务 ─────────────────────────────────────
-    try:
-        # 延迟导入，避免 Celery 配置未就绪时报错
-        from tasks.process import process_classroom_video
-        process_classroom_video.delay(task_id)
-    except Exception as e:
-        # Celery 提交失败时，仍返回 task_id，前端可等待重试
-        print(f"[Upload] Celery 提交失败: {e}，任务将保持 pending 状态")
+    if HAS_CELERY:
+        try:
+            process_classroom_video.delay(task_id)
+        except Exception as e:
+            print("[Upload] Celery 提交失败: {}，任务将保持 pending 状态".format(e))
+    else:
+        print("[Upload] Celery 未安装，任务保持 pending 状态")
 
     return {
         "code": 0,

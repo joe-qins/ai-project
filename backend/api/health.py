@@ -4,11 +4,17 @@ GET /health
 """
 import time
 from fastapi import APIRouter
-import redis as redis_lib
 
 from config import settings
 
 router = APIRouter()
+
+# Redis 可选导入
+try:
+    import redis as redis_lib
+    HAS_REDIS = True
+except ImportError:
+    HAS_REDIS = False
 
 
 @router.get("/health", tags=["运维"])
@@ -20,12 +26,15 @@ async def health_check():
     checks = {}
 
     # 检查 Redis 连通性
-    try:
-        r = redis_lib.from_url(settings.redis_url, socket_connect_timeout=2)
-        r.ping()
-        checks["redis"] = "ok"
-    except Exception as e:
-        checks["redis"] = f"error: {e}"
+    if HAS_REDIS:
+        try:
+            r = redis_lib.from_url(settings.redis_url, socket_connect_timeout=2)
+            r.ping()
+            checks["redis"] = "ok"
+        except Exception as e:
+            checks["redis"] = "error: {}".format(e)
+    else:
+        checks["redis"] = "not_installed"
 
     # 检查上传目录是否可写
     try:
@@ -34,7 +43,7 @@ async def health_check():
         test_file.unlink()
         checks["upload_dir"] = "ok"
     except Exception as e:
-        checks["upload_dir"] = f"error: {e}"
+        checks["upload_dir"] = "error: {}".format(e)
 
     all_ok = all(v == "ok" for v in checks.values())
 
