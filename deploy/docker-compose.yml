@@ -1,0 +1,73 @@
+version: "3.9"
+
+services:
+  # ── Redis（任务队列 + 结果存储）────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: classroom_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── FastAPI 应用服务 ────────────────────────────────────────
+  app:
+    build:
+      context: ..          # 构建上下文为项目根目录
+      dockerfile: deploy/Dockerfile
+    container_name: classroom_app
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/app/uploads          # 持久化上传文件
+      - ../frontend:/app/frontend:ro  # 挂载前端（只读）
+    env_file:
+      - ../.env
+    environment:
+      - UPLOAD_DIR=/app/uploads
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── Celery Worker ──────────────────────────────────────────
+  worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: classroom_worker
+    restart: unless-stopped
+    volumes:
+      - uploads:/app/uploads
+    env_file:
+      - ../.env
+    environment:
+      - UPLOAD_DIR=/app/uploads
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    # 启动 Celery Worker（覆盖默认 CMD）
+    command: >
+      celery -A backend.tasks.worker.celery_app worker
+      --loglevel=info
+      --concurrency=1
+      -Q celery
+
+volumes:
+  redis_data:
+  uploads:

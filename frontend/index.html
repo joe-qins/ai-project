@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>课堂 AI 助手</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f0f4f8;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px;
+      color: #333;
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: #1a56db;
+    }
+    .subtitle { color: #6b7280; margin-bottom: 32px; font-size: 0.95rem; }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0,0,0,.08);
+      padding: 32px;
+      width: 100%;
+      max-width: 640px;
+      margin-bottom: 24px;
+    }
+
+    /* ── 拖拽上传区域 ── */
+    #drop-zone {
+      border: 2.5px dashed #93c5fd;
+      border-radius: 10px;
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: background .2s, border-color .2s;
+    }
+    #drop-zone.drag-over {
+      background: #eff6ff;
+      border-color: #1a56db;
+    }
+    #drop-zone svg { width: 48px; height: 48px; margin-bottom: 12px; color: #93c5fd; }
+    #drop-zone p.hint { color: #6b7280; font-size: 0.9rem; margin-top: 8px; }
+    #drop-zone p.hint span { color: #1a56db; font-weight: 600; cursor: pointer; }
+
+    #file-input { display: none; }
+
+    /* ── 选中文件信息 ── */
+    #file-info {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      margin-top: 16px;
+      padding: 12px 16px;
+      background: #f0f9ff;
+      border-radius: 8px;
+    }
+    #file-info .file-icon { font-size: 1.6rem; }
+    #file-info .file-name { font-weight: 600; font-size: 0.95rem; }
+    #file-info .file-size { color: #6b7280; font-size: 0.82rem; }
+
+    /* ── 上传按钮 ── */
+    #upload-btn {
+      display: block;
+      width: 100%;
+      margin-top: 20px;
+      padding: 14px;
+      background: #1a56db;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .2s;
+    }
+    #upload-btn:disabled { background: #93c5fd; cursor: not-allowed; }
+    #upload-btn:not(:disabled):hover { background: #1e429f; }
+
+    /* ── 进度条 ── */
+    #progress-wrap { display: none; margin-top: 16px; }
+    #progress-bar-bg {
+      height: 8px;
+      background: #e5e7eb;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    #progress-bar {
+      height: 100%;
+      background: #1a56db;
+      border-radius: 99px;
+      width: 0%;
+      transition: width .3s;
+    }
+    #progress-label { font-size: 0.85rem; color: #6b7280; margin-top: 6px; text-align: right; }
+
+    /* ── 状态轮询卡片 ── */
+    #status-card { display: none; }
+    #status-card h2 { font-size: 1.1rem; font-weight: 700; margin-bottom: 16px; }
+
+    .status-badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 99px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .status-pending    { background: #fef3c7; color: #92400e; }
+    .status-processing { background: #dbeafe; color: #1e40af; }
+    .status-done       { background: #d1fae5; color: #065f46; }
+    .status-failed     { background: #fee2e2; color: #991b1b; }
+
+    .info-row { display: flex; justify-content: space-between; margin: 8px 0; font-size: 0.9rem; }
+    .info-row .label { color: #6b7280; }
+
+    /* ── 结果展示 ── */
+    .result-block { margin-top: 16px; }
+    .result-block h3 { font-size: 0.95rem; font-weight: 700; margin-bottom: 8px; color: #374151; }
+    .result-text {
+      background: #f9fafb;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 0.88rem;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      color: #1f2937;
+      border: 1px solid #e5e7eb;
+    }
+
+    /* ── 轮询进度环（骨架） ── */
+    .spinner {
+      display: inline-block;
+      width: 16px; height: 16px;
+      border: 2.5px solid #93c5fd;
+      border-top-color: #1a56db;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── 错误信息 ── */
+    .error-box {
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      color: #991b1b;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 0.88rem;
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>📚 课堂 AI 助手</h1>
+  <p class="subtitle">上传课堂录音/录像 → 自动转写 → AI 总结 → 推送家长群</p>
+
+  <!-- 上传卡片 -->
+  <div class="card">
+    <div id="drop-zone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path stroke-linecap="round" stroke-linejoin="round"
+          d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+      </svg>
+      <p>将文件拖拽到此处</p>
+      <p class="hint">或 <span id="browse-link">点击选择文件</span></p>
+      <p class="hint">支持：mp4 · mp3 · wav · m4a · avi · mov · webm（最大 500 MB）</p>
+    </div>
+    <input type="file" id="file-input"
+      accept=".mp4,.mp3,.wav,.m4a,.avi,.mov,.webm,.flac" />
+
+    <div id="file-info">
+      <span class="file-icon">🎬</span>
+      <div>
+        <div class="file-name" id="fi-name"></div>
+        <div class="file-size" id="fi-size"></div>
+      </div>
+    </div>
+
+    <button id="upload-btn" disabled>上传并开始处理</button>
+
+    <div id="progress-wrap">
+      <div id="progress-bar-bg"><div id="progress-bar"></div></div>
+      <div id="progress-label">0%</div>
+    </div>
+  </div>
+
+  <!-- 状态/结果卡片 -->
+  <div class="card" id="status-card">
+    <h2>处理状态</h2>
+
+    <div class="info-row">
+      <span class="label">任务 ID</span>
+      <code id="s-task-id" style="font-size:.82rem"></code>
+    </div>
+    <div class="info-row">
+      <span class="label">文件名</span>
+      <span id="s-filename"></span>
+    </div>
+    <div class="info-row">
+      <span class="label">状态</span>
+      <span id="s-status-badge"></span>
+    </div>
+    <div class="info-row" id="s-time-row" style="display:none">
+      <span class="label">耗时</span>
+      <span id="s-elapsed"></span>
+    </div>
+
+    <!-- 错误 -->
+    <div class="error-box" id="s-error" style="display:none"></div>
+
+    <!-- 结果 -->
+    <div id="s-results" style="display:none">
+      <div class="result-block">
+        <h3>📝 课堂总结</h3>
+        <div class="result-text" id="r-summary"></div>
+      </div>
+      <div class="result-block" style="margin-top:16px">
+        <h3>📋 今日作业</h3>
+        <div class="result-text" id="r-homework"></div>
+      </div>
+      <div class="result-block" style="margin-top:16px">
+        <h3>🔊 转写预览（前500字）</h3>
+        <div class="result-text" id="r-transcript" style="max-height:180px;overflow-y:auto"></div>
+      </div>
+      <div class="info-row" style="margin-top:12px">
+        <span class="label">企业微信推送</span>
+        <span id="r-wechat"></span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ── 配置 ───────────────────────────────────────────────────
+    const API_BASE = "";          // 同域请求，留空即可；跨域填 http://localhost:8000
+    const POLL_INTERVAL_MS = 3000; // 轮询间隔（毫秒）
+
+    // ── DOM 引用 ───────────────────────────────────────────────
+    const dropZone    = document.getElementById("drop-zone");
+    const fileInput   = document.getElementById("file-input");
+    const browseLink  = document.getElementById("browse-link");
+    const fileInfo    = document.getElementById("file-info");
+    const fiName      = document.getElementById("fi-name");
+    const fiSize      = document.getElementById("fi-size");
+    const uploadBtn   = document.getElementById("upload-btn");
+    const progressWrap = document.getElementById("progress-wrap");
+    const progressBar  = document.getElementById("progress-bar");
+    const progressLabel = document.getElementById("progress-label");
+    const statusCard  = document.getElementById("status-card");
+
+    let selectedFile  = null;
+    let pollTimer     = null;
+    let uploadStart   = null;
+
+    // ── 工具函数 ───────────────────────────────────────────────
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / 1048576).toFixed(1) + " MB";
+    }
+
+    function formatElapsed(seconds) {
+      if (seconds < 60) return seconds + " 秒";
+      return Math.floor(seconds / 60) + " 分 " + (seconds % 60) + " 秒";
+    }
+
+    // ── 文件选择 ───────────────────────────────────────────────
+    browseLink.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("click", (e) => {
+      if (e.target !== browseLink) fileInput.click();
+    });
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length > 0) setFile(fileInput.files[0]);
+    });
+
+    // 拖拽
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("drag-over");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("drag-over");
+      const f = e.dataTransfer.files[0];
+      if (f) setFile(f);
+    });
+
+    function setFile(file) {
+      selectedFile = file;
+      const iconMap = { mp4:"🎬", mp3:"🎵", wav:"🎵", m4a:"🎵", avi:"🎬", mov:"🎬", webm:"🎬", flac:"🎵" };
+      const ext = file.name.split(".").pop().toLowerCase();
+      document.querySelector("#file-info .file-icon").textContent = iconMap[ext] || "📄";
+      fiName.textContent = file.name;
+      fiSize.textContent = formatBytes(file.size);
+      fileInfo.style.display = "flex";
+      uploadBtn.disabled = false;
+    }
+
+    // ── 上传 ───────────────────────────────────────────────────
+    uploadBtn.addEventListener("click", startUpload);
+
+    async function startUpload() {
+      if (!selectedFile) return;
+      uploadBtn.disabled = true;
+      progressWrap.style.display = "block";
+      statusCard.style.display = "none";
+      clearInterval(pollTimer);
+      uploadStart = Date.now();
+
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+
+      try {
+        // 用 XHR 实现上传进度
+        const taskId = await uploadWithProgress(formData);
+        showStatus({ task_id: taskId, filename: selectedFile.name, status: "pending" });
+        startPolling(taskId);
+      } catch (err) {
+        progressBar.style.width = "0%";
+        progressLabel.textContent = "上传失败";
+        showError("上传失败: " + err.message);
+        uploadBtn.disabled = false;
+      }
+    }
+
+    function uploadWithProgress(formData) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", API_BASE + "/api/upload");
+
+        xhr.upload.addEventListener("progress", (e) => {
+          if (e.lengthComputable) {
+            const pct = Math.round(e.loaded / e.total * 100);
+            progressBar.style.width = pct + "%";
+            progressLabel.textContent = pct + "%";
+          }
+        });
+
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            const res = JSON.parse(xhr.responseText);
+            if (res.code === 0) resolve(res.data.task_id);
+            else reject(new Error(res.msg));
+          } else {
+            let msg = `HTTP ${xhr.status}`;
+            try { msg = JSON.parse(xhr.responseText).detail?.msg || msg; } catch(e) {}
+            reject(new Error(msg));
+          }
+        };
+        xhr.onerror = () => reject(new Error("网络错误"));
+        xhr.send(formData);
+      });
+    }
+
+    // ── 轮询任务状态 ───────────────────────────────────────────
+    function startPolling(taskId) {
+      pollOnce(taskId);
+      pollTimer = setInterval(() => pollOnce(taskId), POLL_INTERVAL_MS);
+    }
+
+    async function pollOnce(taskId) {
+      try {
+        const res = await fetch(API_BASE + "/api/tasks/" + taskId);
+        const json = await res.json();
+        if (json.code !== 0) return;
+        const data = json.data;
+        showStatus(data);
+        if (data.status === "done" || data.status === "failed") {
+          clearInterval(pollTimer);
+          uploadBtn.disabled = false;
+          uploadBtn.textContent = "重新上传";
+        }
+      } catch (e) {
+        console.warn("轮询失败:", e);
+      }
+    }
+
+    // ── 状态渲染 ───────────────────────────────────────────────
+    function showStatus(data) {
+      statusCard.style.display = "block";
+      document.getElementById("s-task-id").textContent = data.task_id;
+      document.getElementById("s-filename").textContent = data.filename;
+
+      const badge = document.getElementById("s-status-badge");
+      const statusMap = {
+        pending:    ["pending",    "⏳ 等待处理"],
+        processing: ["processing", '<span class="spinner"></span>处理中'],
+        done:       ["done",       "✅ 完成"],
+        failed:     ["failed",     "❌ 失败"],
+      };
+      const [cls, label] = statusMap[data.status] || ["pending", data.status];
+      badge.className = "status-badge status-" + cls;
+      badge.innerHTML = label;
+
+      // 耗时
+      if (uploadStart && (data.status === "done" || data.status === "failed")) {
+        const elapsed = Math.round((Date.now() - uploadStart) / 1000);
+        document.getElementById("s-time-row").style.display = "flex";
+        document.getElementById("s-elapsed").textContent = formatElapsed(elapsed);
+      }
+
+      // 错误
+      const errBox = document.getElementById("s-error");
+      if (data.error) {
+        errBox.style.display = "block";
+        errBox.textContent = "错误: " + data.error;
+      } else {
+        errBox.style.display = "none";
+      }
+
+      // 结果
+      const results = document.getElementById("s-results");
+      if (data.result) {
+        results.style.display = "block";
+        document.getElementById("r-summary").textContent   = data.result.summary   || "（无）";
+        document.getElementById("r-homework").textContent  = data.result.homework  || "（无）";
+        document.getElementById("r-transcript").textContent = data.result.transcript_preview || "（无）";
+        document.getElementById("r-wechat").textContent    = data.result.wechat_sent ? "✅ 已推送" : "⚠️ 未推送";
+      } else {
+        results.style.display = "none";
+      }
+    }
+
+    function showError(msg) {
+      statusCard.style.display = "block";
+      document.getElementById("s-error").style.display = "block";
+      document.getElementById("s-error").textContent = msg;
+    }
+  </script>
+</body>
+</html>

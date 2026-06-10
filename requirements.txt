@@ -1,0 +1,23 @@
+# ===== Web 框架 =====
+fastapi==0.111.0
+uvicorn[standard]==0.30.1
+python-multipart==0.0.9      # 文件上传支持
+
+# ===== 任务队列 =====
+celery==5.4.0
+redis==5.0.6                 # Redis Python 客户端
+
+# ===== 语音识别 =====
+openai-whisper==20231117
+torch>=2.0.0                 # Whisper 依赖（CPU 版本即可）
+ffmpeg-python==0.2.0         # 音视频预处理
+
+# ===== AI 分析 =====
+openai==1.35.0               # 支持自定义 base_url
+
+# ===== 工具库 =====
+python-dotenv==1.0.1         # 读取 .env 文件
+httpx==0.27.0                # 异步 HTTP 客户端（企业微信推送）
+pydantic==2.7.4              # 数据验证
+pydantic-settings==2.3.4     # 配置管理
+aiofiles==23.2.1             # 异步文件 IO
